@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>PFC 綜合除錯與監控工作台 Pro v7.1</title>
+    <title>PFC 綜合除錯與監控工作台 Pro v7.2</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -744,7 +744,8 @@
         { name: "CMD_PFC_CurRef", desc: "輸入電流目標值, Iref" }, { name: "CMD_PFC_CurRefA", desc: "輸入電壓相位, Vac(t)" }, { name: "CMD_PFC_CurRefB", desc: "電壓環輸出量, Veao" }, { name: "CMD_PFC_CurRefC", desc: "輸入電壓有效值平方倒數, 1/Vac_rms^2" }, { name: "CMD_PFC_CurRefD", desc: "電壓環輸出量_10Hz LPF" }, { name: "CMD_PFC_CurRefE", desc: "電壓環輸出量_50Hz LPF" }, { name: "CMD_PFC_CurRefF", desc: "輸出功率前饋, Pffd" }, { name: "CMD_PFC_CurRefG", desc: "輸出功率前饋_0.5Hz LPF, Pffd_0.5Hz" }, { name: "CMD_PFC_VbusRef", desc: "輸出電壓目標值, Vref" }, { name: "CMD_PFC_IlDuty", desc: "電流環輸出量, Duty_Iref" }, { name: "CMD_PFC_CCMFfd", desc: "CCM模式輸入電壓前饋量, Duty_ffd_ccm" }, { name: "CMD_PFC_DCMFfd", desc: "DCM模式輸入電壓前饋量, Duty_ffd_dcm" }, { name: "CMD_PFC_Duty", desc: "PFC總輸出duty, Duty = Duty_ffd_ccm + Duty_Iref" }, { name: "CMD_PFC_Freq", desc: "PFC主開關頻率, fs" },
         { name: "CMD_VBUS_raw", desc: "VBUS ADC值, Vbus_adc" }, { name: "CMD_IL_A_raw", desc: "ILA ADC值, Vila_adc" }, { name: "CMD_IL_B_raw", desc: "ILB ADC值, Vilb_adc" }, { name: "CMD_VAC_L_raw", desc: "VLB- ADC值, Vlb-_adc" }, { name: "CMD_VAC_N_raw", desc: "VNB- ADC值, Vnb-_adc" }, { name: "CMD_VBUS_lp_flt", desc: "VBUS 1.444kHz LPF ADC值, Vbus_1444Hz_adc" }, { name: "CMD_VBUS_nc_flt", desc: "VBUS NOTCH LPF ADC值, Vbus_notch_adc" }, { name: "CMD_VAC_abs_flt", desc: "|VAC| ADC值, |Vac|" }, { name: "CMD_VAC_pk_flt", desc: "VAC PEAK ADC值, Vac_peak_adc" },
         { name: "CMD_StateMachine_PFC", desc: "系統狀態機, State Machine" }, { name: "CMD_AC_ZERO_CROSSING_STATE", desc: "VAC零交越狀態, Vac_zero" },
-        { name: "CMD_ECAP_Freq", desc: "ECAP輸入捕獲頻率, ECAP_freq" }, { name: "CMD_ECAP_Duty", desc: "ECAP輸入捕獲占空比, ECAP_duty" }
+        { name: "CMD_ECAP_Freq", desc: "ECAP輸入捕獲頻率, ECAP_freq" }, { name: "CMD_ECAP_Duty", desc: "ECAP輸入捕獲占空比, ECAP_duty" },
+        { name: "CMD_VBUS_SOC_STATE", desc: "輸出 VBUS SOC 狀態, VBUS_SOC_STATE" }
     ];
 
     // --- 全局變數 ---
