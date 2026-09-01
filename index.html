@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>PFC 綜合除錯與監控工作台 Pro v7.2</title>
+    <title>PFC 綜合除錯與監控工作台 Pro v7.4</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -693,20 +693,25 @@
 
 <script>
     // --- 基礎資料定義 ---
-    // bit 0~20：一般系統狀態，維持顯示於 STATE FLAGS
-    const STATE_FIELDS = ["il_bias_cal_done", "ps_on_off", "relay_ready_flag", "watch_dog_occur", "burst_mode", "peak_load_mode", "dynamic_mode", "dcm_mode", "interleaving_mode", "phase_shedding_mode", "ac_input", "input_polarity", "ultra_high_input", "high_line_input", "surge_detect", "input_loss", "input_recovery", "cbc_latched", "cbc_recovery", "en_fast_switch", "bus_ok_info"];
+    // bit 0~21：一般系統狀態，顯示於 STATE FLAGS
+    const STATE_FIELDS = [
+        "il_bias_cali_done", "ps_on_off", "relay_ready_flag", "pfc_legacy_mode", "pfc_power_smooth_mode",
+        "burst_mode", "peak_load_mode", "dynamic_mode", "dcm_mode", "interleaving_mode", "phase_shedding_mode",
+        "ac_input", "input_polarity", "ultra_high_input", "high_line_input", "surge_detect",
+        "input_loss", "input_recovery", "cbc_latched", "cbc_recovery", "en_fast_switch", "bus_ok_info"
+    ];
 
-    // bit 21~29：CBC/Analog Watchdog/Comparator/Software 觸發旗標，獨立顯示於 CBC TRIGGER FLAGS
+    // bit 22~30：CBC/Analog Watchdog/Comparator/Software 觸發旗標，獨立顯示於 CBC TRIGGER FLAGS
     const CBC_TRIGGER_FIELDS = [
-        { bit: 21, name: "cbc_awdt_ila_trig", desc: "ILA Analog Watchdog" },
-        { bit: 22, name: "cbc_awdt_ilb_trig", desc: "ILB Analog Watchdog" },
-        { bit: 23, name: "cbc_awdt_vacl_trig", desc: "VACL Analog Watchdog" },
-        { bit: 24, name: "cbc_awdt_vacn_trig", desc: "VACN Analog Watchdog" },
-        { bit: 25, name: "cbc_awdt_vbus_trig", desc: "VBUS Analog Watchdog" },
-        { bit: 26, name: "cbc_comp_ila_trig", desc: "ILA Comparator" },
-        { bit: 27, name: "cbc_comp_ilb_trig", desc: "ILB Comparator" },
-        { bit: 28, name: "cbc_comp_vbus_trig", desc: "VBUS Comparator" },
-        { bit: 29, name: "cbc_sw_vbus_trig", desc: "VBUS Software Off Trigger" }
+        { bit: 22, name: "cbc_awdt_ila_trig", desc: "ILA Analog Watchdog" },
+        { bit: 23, name: "cbc_awdt_ilb_trig", desc: "ILB Analog Watchdog" },
+        { bit: 24, name: "cbc_awdt_vacl_trig", desc: "VACL Analog Watchdog" },
+        { bit: 25, name: "cbc_awdt_vacn_trig", desc: "VACN Analog Watchdog" },
+        { bit: 26, name: "cbc_awdt_vbus_trig", desc: "VBUS Analog Watchdog" },
+        { bit: 27, name: "cbc_comp_ila_trig", desc: "ILA Comparator" },
+        { bit: 28, name: "cbc_comp_ilb_trig", desc: "ILB Comparator" },
+        { bit: 29, name: "cbc_comp_vbus_trig", desc: "VBUS Comparator" },
+        { bit: 30, name: "cbc_sw_vbus_trig", desc: "VBUS Software Off Trigger" }
     ];
     const FAULT_FIELDS = ["watch_dog_err", "nmi_err", "hard_fault_err", "mem_manage_err", "bus_fault_err", "usage_fault_err", "hw_err", "input_ovp", "input_uvp", "input_ocp", "ac_freq_err", "vbus_ovp", "vbus_fast_ovp", "vbus_uvp", "vbus_short", "il_a_cbc", "il_b_cbc", "pfc_otp", "llc_otp", "amb_otp", "ps_on_off"];
     const BLACKBOX_FAULT_FIELDS = [
@@ -741,7 +746,7 @@
 
     const SM_MAP = {0: "INITIAL", 1: "RELAY_ON", 2: "SOFT_START", 3: "RUN", 4: "OFF", 5: "DEBUG"};
     const DACCommandData = [
-        { name: "CMD_PFC_CurRef", desc: "輸入電流目標值, Iref" }, { name: "CMD_PFC_CurRefA", desc: "輸入電壓相位, Vac(t)" }, { name: "CMD_PFC_CurRefB", desc: "電壓環輸出量, Veao" }, { name: "CMD_PFC_CurRefC", desc: "輸入電壓有效值平方倒數, 1/Vac_rms^2" }, { name: "CMD_PFC_CurRefD", desc: "電壓環輸出量_10Hz LPF" }, { name: "CMD_PFC_CurRefE", desc: "電壓環輸出量_50Hz LPF" }, { name: "CMD_PFC_CurRefF", desc: "輸出功率前饋, Pffd" }, { name: "CMD_PFC_CurRefG", desc: "輸出功率前饋_0.5Hz LPF, Pffd_0.5Hz" }, { name: "CMD_PFC_VbusRef", desc: "輸出電壓目標值, Vref" }, { name: "CMD_PFC_IlDuty", desc: "電流環輸出量, Duty_Iref" }, { name: "CMD_PFC_CCMFfd", desc: "CCM模式輸入電壓前饋量, Duty_ffd_ccm" }, { name: "CMD_PFC_DCMFfd", desc: "DCM模式輸入電壓前饋量, Duty_ffd_dcm" }, { name: "CMD_PFC_Duty", desc: "PFC總輸出duty, Duty = Duty_ffd_ccm + Duty_Iref" }, { name: "CMD_PFC_Freq", desc: "PFC主開關頻率, fs" },
+        { name: "CMD_PFC_CurRef", desc: "輸入電流目標值, Iref" }, { name: "CMD_PFC_CurRefA", desc: "輸入電壓相位, Vac(t)" }, { name: "CMD_PFC_CurRefB", desc: "電壓環輸出量, Veao" }, { name: "CMD_PFC_CurRefC", desc: "輸入電壓有效值平方倒數, 1/Vac_rms^2" }, { name: "CMD_PFC_CurRefD", desc: "電壓環輸出量_10Hz LPF" }, { name: "CMD_PFC_CurRefE", desc: "電壓環輸出量_50Hz LPF" }, { name: "CMD_PFC_CurRefF", desc: "輸出功率前饋, Pffd" }, { name: "CMD_PFC_CurRefG", desc: "輸出功率前饋_0.5Hz LPF, Pffd_0.5Hz" }, { name: "CMD_PFC_CurRefH", desc: "輸出功率前饋, Power Smooth" }, { name: "CMD_PFC_VbusRef", desc: "輸出電壓目標值, Vref" }, { name: "CMD_PFC_IlDuty", desc: "電流環輸出量, Duty_Iref" }, { name: "CMD_PFC_CCMFfd", desc: "CCM模式輸入電壓前饋量, Duty_ffd_ccm" }, { name: "CMD_PFC_DCMFfd", desc: "DCM模式輸入電壓前饋量, Duty_ffd_dcm" }, { name: "CMD_PFC_Duty", desc: "PFC總輸出duty, Duty = Duty_ffd_ccm + Duty_Iref" }, { name: "CMD_PFC_Freq", desc: "PFC主開關頻率, fs" },
         { name: "CMD_VBUS_raw", desc: "VBUS ADC值, Vbus_adc" }, { name: "CMD_IL_A_raw", desc: "ILA ADC值, Vila_adc" }, { name: "CMD_IL_B_raw", desc: "ILB ADC值, Vilb_adc" }, { name: "CMD_VAC_L_raw", desc: "VLB- ADC值, Vlb-_adc" }, { name: "CMD_VAC_N_raw", desc: "VNB- ADC值, Vnb-_adc" }, { name: "CMD_VBUS_lp_flt", desc: "VBUS 1.444kHz LPF ADC值, Vbus_1444Hz_adc" }, { name: "CMD_VBUS_nc_flt", desc: "VBUS NOTCH LPF ADC值, Vbus_notch_adc" }, { name: "CMD_VAC_abs_flt", desc: "|VAC| ADC值, |Vac|" }, { name: "CMD_VAC_pk_flt", desc: "VAC PEAK ADC值, Vac_peak_adc" },
         { name: "CMD_StateMachine_PFC", desc: "系統狀態機, State Machine" }, { name: "CMD_AC_ZERO_CROSSING_STATE", desc: "VAC零交越狀態, Vac_zero" },
         { name: "CMD_ECAP_Freq", desc: "ECAP輸入捕獲頻率, ECAP_freq" }, { name: "CMD_ECAP_Duty", desc: "ECAP輸入捕獲占空比, ECAP_duty" },
@@ -872,7 +877,7 @@
         const faultVal = getUintValueLE(data, 8, 4);
         const smCode = getUintValueLE(data, 12, 2);
 
-        const cbcVal = (stateVal >>> 21) & 0x1FF;
+        const cbcVal = (stateVal >>> 22) & 0x1FF;
         document.getElementById('state-hex').innerText = '0x' + (stateVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
         document.getElementById('cbc-hex').innerText = '0x' + cbcVal.toString(16).toUpperCase().padStart(3, '0');
         document.getElementById('fault-hex').innerText = '0x' + (faultVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
