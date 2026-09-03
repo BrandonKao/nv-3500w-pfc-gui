@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>PFC 綜合除錯與監控工作台 Pro v7.4</title>
+    <title>PFC 綜合除錯與監控工作台 Pro v7.5</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -251,7 +251,7 @@
                 grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
             }
             .adjust-row label { grid-column: 1 / -1; }
-            .adjust-row input { grid-column: 1 / -1; }
+            .adjust-row input, .adjust-row select { grid-column: 1 / -1; }
             .adjust-buttons { grid-template-columns: minmax(0, 1fr); }
         }
 
@@ -607,6 +607,8 @@
                             <button class="btn-red online-adjust-btn" disabled onclick="sendOnlineFixedCommand('Lock Bus Voltage Adjust',[0x60,0xFE,0x02,0xBC,0xFF])">Lock Bus Voltage Adjust</button>
                             <button class="btn-green online-adjust-btn" disabled onclick="sendOnlineFixedCommand('Unlock DCM Coefficient Adjust',[0x60,0xFE,0x02,0xDC,0xEE])">Unlock DCM Coefficient Adjust</button>
                             <button class="btn-red online-adjust-btn" disabled onclick="sendOnlineFixedCommand('Lock DCM Coefficient Adjust',[0x60,0xFE,0x02,0xDC,0xFF])">Lock DCM Coefficient Adjust</button>
+                            <button class="btn-green online-adjust-btn" disabled onclick="sendOnlineFixedCommand('Unlock VBUS SoC Adjust',[0x60,0xFE,0x02,0xBE,0xEE])">Unlock VBUS SoC Adjust</button>
+                            <button class="btn-red online-adjust-btn" disabled onclick="sendOnlineFixedCommand('Lock VBUS SoC Adjust',[0x60,0xFE,0x02,0xBE,0xFF])">Lock VBUS SoC Adjust</button>
                             <button class="btn-purple online-adjust-btn" disabled onclick="sendOnlineFixedCommand('Clear Original Data',[0x60,0xFE,0x02,0xFF,0xFF], true)">Clear Original Data</button>
                         </div>
                     </div>
@@ -674,6 +676,45 @@
                             <button class="btn-red online-adjust-btn" disabled onclick="sendLoopGainAdjust('Current Loop Ki -','adj_iloop_ki',0x44,0xAA)">Minus</button>
                         </div>
                         <div class="adjust-note">輸入值 ×100000，uint16 LSB first。Kp 與 Ki 分開輸入。</div>
+                    </div>
+
+                    <div class="adjust-section">
+                        <h3>第七區塊：PWM中心頻率</h3>
+                        <div class="adjust-row">
+                            <label>中心頻率 (Hz)</label>
+                            <input id="adj_pwm_center_freq" type="number" min="50000" max="120000" step="1" value="99999">
+                            <button class="btn-blue online-adjust-btn" disabled onclick="sendPwmCenterFrequencyAdjust()">Set</button>
+                        </div>
+                        <div class="adjust-note">範圍 50000~120000 Hz，uint24 LSB first。例：99999 → 0x01869F → 9F 86 01。</div>
+                    </div>
+
+                    <div class="adjust-section">
+                        <h3>第八區塊：VBUS SoC曲線</h3>
+                        <div class="adjust-row dual-action">
+                            <label>調整 duty</label>
+                            <input id="adj_vbus_soc_duty" type="number" min="0" max="1" step="0.0001" value="0.03">
+                            <button class="btn-green online-adjust-btn" disabled onclick="sendVbusSocDutyAdjust('+ duty','adj_vbus_soc_duty',0x55)">+ duty</button>
+                            <button class="btn-red online-adjust-btn" disabled onclick="sendVbusSocDutyAdjust('- duty','adj_vbus_soc_duty',0xAA)">- duty</button>
+                        </div>
+                        <div class="adjust-note">輸入 duty ×10000，uint16 LSB first。例：0.03 → 300 → 0x012C → 2C 01。</div>
+                    </div>
+
+                    <div class="adjust-section">
+                        <h3>第九區塊：功率模式</h3>
+                        <div class="adjust-row">
+                            <label>功率模式</label>
+                            <select id="adj_power_mode">
+                                <option value="legacy">Legacy Mode</option>
+                                <option value="smooth">Power Smooth Mode</option>
+                            </select>
+                            <button class="btn-blue online-adjust-btn" disabled onclick="sendPowerModeAdjust()">Set</button>
+                        </div>
+                        <div class="adjust-row">
+                            <label>ΔP_Tareget (Watt/s)</label>
+                            <input id="adj_dp_target" type="number" min="5" max="5000" step="1" value="100">
+                            <button class="btn-blue online-adjust-btn" disabled onclick="sendDeltaPTargetAdjust()">Set</button>
+                        </div>
+                        <div class="adjust-note">功率模式：Legacy → 60 BF 02 55 FF 8E；Power Smooth → 60 BF 02 AA FF 59。ΔP_Tareget 範圍 5~5000 Watt/s，uint16 LSB first。</div>
                     </div>
                 </div>
             </div>
@@ -1955,6 +1996,84 @@
             const v = parseNonNegativeScaledUInt16(inputId, 100000);
             const packet = buildPacketWithPEC([0x60, 0xF2, 0x04, selector, signCode, v.lo, v.hi]);
             log(`[在線調整] ${name}: input=${v.value}, scaled=${v.scaled}, LSB=${v.lo.toString(16).toUpperCase().padStart(2,'0')} ${v.hi.toString(16).toUpperCase().padStart(2,'0')}`);
+            await executeOnlineAdjustCommand(name, packet, false);
+        } catch (err) {
+            alert(err.message);
+            log(`❌ ${name}: ${err.message}`, 'err');
+        }
+    }
+
+    function parseBoundedInteger(inputId, min, max) {
+        const el = document.getElementById(inputId);
+        const value = Number(el.value);
+        if (!Number.isFinite(value) || !Number.isInteger(value)) {
+            throw new Error(`輸入值必須是整數`);
+        }
+        if (value < min || value > max) {
+            throw new Error(`輸入值 ${value} 超出範圍 ${min}~${max}`);
+        }
+        return value;
+    }
+
+    function parseBoundedScaledUInt16(inputId, scale, minValue, maxValue) {
+        const el = document.getElementById(inputId);
+        const value = Number(el.value);
+        if (!Number.isFinite(value) || value < minValue || value > maxValue) {
+            throw new Error(`輸入值必須介於 ${minValue}~${maxValue}`);
+        }
+        const scaled = Math.round(value * scale);
+        if (scaled < 0 || scaled > 0xFFFF) {
+            throw new Error(`轉換後數值 ${scaled} 超出 uint16 範圍 0~65535`);
+        }
+        return { value, scaled, lo: scaled & 0xFF, hi: (scaled >>> 8) & 0xFF };
+    }
+
+    async function sendPwmCenterFrequencyAdjust() {
+        const name = 'PWM Center Frequency';
+        try {
+            const freq = parseBoundedInteger('adj_pwm_center_freq', 50000, 120000);
+            const b0 = freq & 0xFF;
+            const b1 = (freq >>> 8) & 0xFF;
+            const b2 = (freq >>> 16) & 0xFF;
+            const packet = buildPacketWithPEC([0x60, 0xAF, 0x03, b0, b1, b2]);
+            log(`[在線調整] ${name}: ${freq} Hz, uint24 LSB=${bytesToHexStr([b0,b1,b2])}`);
+            await executeOnlineAdjustCommand(name, packet, false);
+        } catch (err) {
+            alert(err.message);
+            log(`❌ ${name}: ${err.message}`, 'err');
+        }
+    }
+
+    async function sendVbusSocDutyAdjust(actionName, inputId, signCode) {
+        const name = `VBUS SoC ${actionName}`;
+        try {
+            const v = parseBoundedScaledUInt16(inputId, 10000, 0, 1);
+            const packet = buildPacketWithPEC([0x60, 0xBE, 0x03, signCode, v.lo, v.hi]);
+            log(`[在線調整] ${name}: duty=${v.value}, scaled=${v.scaled}, LSB=${bytesToHexStr([v.lo,v.hi])}`);
+            await executeOnlineAdjustCommand(name, packet, false);
+        } catch (err) {
+            alert(err.message);
+            log(`❌ ${name}: ${err.message}`, 'err');
+        }
+    }
+
+    async function sendPowerModeAdjust() {
+        const mode = document.getElementById('adj_power_mode').value;
+        if (mode === 'legacy') {
+            await sendOnlineFixedCommand('Legacy Mode', [0x60, 0xBF, 0x02, 0x55, 0xFF]);
+        } else {
+            await sendOnlineFixedCommand('Power Smooth Mode', [0x60, 0xBF, 0x02, 0xAA, 0xFF]);
+        }
+    }
+
+    async function sendDeltaPTargetAdjust() {
+        const name = 'ΔP_Tareget';
+        try {
+            const value = parseBoundedInteger('adj_dp_target', 5, 5000);
+            const lo = value & 0xFF;
+            const hi = (value >>> 8) & 0xFF;
+            const packet = buildPacketWithPEC([0x60, 0xBA, 0x02, lo, hi]);
+            log(`[在線調整] ${name}: ${value} Watt/s, LSB=${bytesToHexStr([lo,hi])}`);
             await executeOnlineAdjustCommand(name, packet, false);
         } catch (err) {
             alert(err.message);
