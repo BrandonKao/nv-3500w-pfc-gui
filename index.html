@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>PFC 綜合除錯與監控工作台 Pro v7.5</title>
+    <title>PFC 綜合除錯與監控工作台 Pro v8.0</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -264,6 +264,15 @@
     </style>
 </head>
 <body data-theme="light">
+<dialog id="uartDialog" style="background:var(--card-bg);color:var(--text-main);border:1px solid var(--border-color);border-radius:8px;padding:24px;min-width:300px">
+<form id="uartForm"><h2>UART 通訊設定</h2>
+<div class="control-group"><label for="uartBaud">Baud rate</label><input id="uartBaud" type="number" min="1" max="4294967295" step="1" value="115200" required list="baudOptions"><datalist id="baudOptions"><option value="9600"><option value="19200"><option value="38400"><option value="57600"><option value="115200"><option value="230400"><option value="460800"><option value="921600"><option value="1000000"></datalist></div>
+<div class="control-group"><label for="uartData">Data bits</label><select id="uartData"><option>7</option><option selected>8</option></select></div>
+<div class="control-group"><label for="uartStop">Stop bits</label><select id="uartStop"><option selected>1</option><option>2</option></select></div>
+<div class="control-group"><label for="uartParity">Parity</label><select id="uartParity"><option>none</option><option>even</option><option>odd</option></select></div>
+<div class="control-group"><label for="uartFlow">Flow control</label><select id="uartFlow"><option>none</option><option>hardware</option></select></div>
+<p style="font-size:12px">請於斷線狀態修改；實際支援速率取決於 UART 硬體及驅動程式。</p>
+<button type="submit" class="btn-blue">套用</button> <button type="button" id="uartCancel">取消</button></form></dialog>
 
     <div class="sidebar">
         <div class="sidebar-brand">PFC 綜合除錯工作台</div>
@@ -282,6 +291,7 @@
         <div class="global-top-bar">
             <div class="connection-panel">
                 <button id="globalConnectBtn" class="btn-green">連接序列埠 (COM)</button>
+                <button id="uartSettingsBtn" class="btn-blue">UART 設定</button><span id="uartSummary" style="font-size:12px">115200 · 8N1</span>
                 <span id="globalConnectStatus" style="font-weight: bold; color: var(--danger-red);">未連線</span>
             </div>
             <div class="right-tools">
@@ -300,6 +310,7 @@
                     <button id="monitorStartBtn" class="btn-green" disabled>START</button>
                     <button id="monitorStopBtn" class="btn-red" disabled>STOP</button>
                     <button id="exportBtn" class="btn-purple">Export CSV</button>
+                    <label for="pollInterval">Polling (ms):</label><input id="pollInterval" type="number" min="20" step="1" value="20" style="width:100px" required><button id="pollApply" class="btn-blue">套用</button><span id="pollStatus" style="font-size:12px">20 ms</span>
                     <div style="margin-left: auto;">Window: <input type="number" id="timeWindow" value="5" min="1" style="width: 45px; background: var(--bg-body); color: var(--text-main); border: 1px solid var(--border-color); text-align: center;"> sec</div>
                 </div>
 
@@ -734,25 +745,25 @@
 
 <script>
     // --- 基礎資料定義 ---
-    // bit 0~21：一般系統狀態，顯示於 STATE FLAGS
+    // bit 0~22：一般系統狀態，顯示於 STATE FLAGS
     const STATE_FIELDS = [
         "il_bias_cali_done", "ps_on_off", "relay_ready_flag", "pfc_legacy_mode", "pfc_power_smooth_mode",
         "burst_mode", "peak_load_mode", "dynamic_mode", "dcm_mode", "interleaving_mode", "phase_shedding_mode",
-        "ac_input", "input_polarity", "ultra_high_input", "high_line_input", "surge_detect",
+        "ac_meter_ic_mode", "ac_input", "input_polarity", "ultra_high_input", "high_line_input", "surge_detect",
         "input_loss", "input_recovery", "cbc_latched", "cbc_recovery", "en_fast_switch", "bus_ok_info"
     ];
 
-    // bit 22~30：CBC/Analog Watchdog/Comparator/Software 觸發旗標，獨立顯示於 CBC TRIGGER FLAGS
+    // bit 23~31：CBC/Analog Watchdog/Comparator/Software 觸發旗標，獨立顯示於 CBC TRIGGER FLAGS
     const CBC_TRIGGER_FIELDS = [
-        { bit: 22, name: "cbc_awdt_ila_trig", desc: "ILA Analog Watchdog" },
-        { bit: 23, name: "cbc_awdt_ilb_trig", desc: "ILB Analog Watchdog" },
-        { bit: 24, name: "cbc_awdt_vacl_trig", desc: "VACL Analog Watchdog" },
-        { bit: 25, name: "cbc_awdt_vacn_trig", desc: "VACN Analog Watchdog" },
-        { bit: 26, name: "cbc_awdt_vbus_trig", desc: "VBUS Analog Watchdog" },
-        { bit: 27, name: "cbc_comp_ila_trig", desc: "ILA Comparator" },
-        { bit: 28, name: "cbc_comp_ilb_trig", desc: "ILB Comparator" },
-        { bit: 29, name: "cbc_comp_vbus_trig", desc: "VBUS Comparator" },
-        { bit: 30, name: "cbc_sw_vbus_trig", desc: "VBUS Software Off Trigger" }
+        { bit: 23, name: "cbc_awdt_ila_trig", desc: "ILA Analog Watchdog" },
+        { bit: 24, name: "cbc_awdt_ilb_trig", desc: "ILB Analog Watchdog" },
+        { bit: 25, name: "cbc_awdt_vacl_trig", desc: "VACL Analog Watchdog" },
+        { bit: 26, name: "cbc_awdt_vacn_trig", desc: "VACN Analog Watchdog" },
+        { bit: 27, name: "cbc_awdt_vbus_trig", desc: "VBUS Analog Watchdog" },
+        { bit: 28, name: "cbc_comp_ila_trig", desc: "ILA Comparator" },
+        { bit: 29, name: "cbc_comp_ilb_trig", desc: "ILB Comparator" },
+        { bit: 30, name: "cbc_comp_vbus_trig", desc: "VBUS Comparator" },
+        { bit: 31, name: "cbc_sw_vbus_trig", desc: "VBUS Software Off Trigger" }
     ];
     const FAULT_FIELDS = ["watch_dog_err", "nmi_err", "hard_fault_err", "mem_manage_err", "bus_fault_err", "usage_fault_err", "hw_err", "input_ovp", "input_uvp", "input_ocp", "ac_freq_err", "vbus_ovp", "vbus_fast_ovp", "vbus_uvp", "vbus_short", "il_a_cbc", "il_b_cbc", "pfc_otp", "llc_otp", "amb_otp", "ps_on_off"];
     const BLACKBOX_FAULT_FIELDS = [
@@ -797,6 +808,48 @@
     // --- 全局變數 ---
     let port = null, reader = null, writer = null, keepReading = true;
     let commandTimer = null, healthTimer = null;
+    let pollingMs = 20, pollGeneration = 0;
+    let uartOptions = {baudRate:115200,dataBits:8,stopBits:1,parity:'none',flowControl:'none'};
+    function stopPolling() { ++pollGeneration; clearTimeout(commandTimer); commandTimer = null; }
+    function startPolling() {
+        stopPolling();
+        const generation = pollGeneration;
+        function schedule(remaining) {
+            const chunk = Math.min(remaining, 2147483647);
+            commandTimer = setTimeout(async () => {
+                if (generation !== pollGeneration || !isMonitoring || !port) return;
+                if (remaining > chunk) { schedule(remaining - chunk); return; }
+                await sendMonitorCommand();
+                if (generation === pollGeneration && isMonitoring && port) schedule(pollingMs);
+            }, chunk);
+        }
+        if (isMonitoring && port) schedule(pollingMs);
+    }
+    document.getElementById('pollApply').onclick = () => {
+        const input = document.getElementById('pollInterval');
+        const value = Number(input.value);
+        if (!input.reportValidity() || !Number.isSafeInteger(value) || value < 20) { alert('請輸入至少 20 ms 的整數'); return; }
+        pollingMs = value;
+        document.getElementById('pollStatus').textContent = value + ' ms';
+        lastDataTime = Date.now();
+        if (isMonitoring) startPolling();
+        log('Polling interval: ' + value + ' ms');
+    };
+    const uartDialog = document.getElementById('uartDialog');
+    const uartSettingsBtn = document.getElementById('uartSettingsBtn');
+    uartSettingsBtn.onclick = () => {
+        if (port) return;
+        for (const [id,key] of [['uartBaud','baudRate'],['uartData','dataBits'],['uartStop','stopBits'],['uartParity','parity'],['uartFlow','flowControl']]) document.getElementById(id).value = uartOptions[key];
+        uartDialog.showModal();
+    };
+    document.getElementById('uartCancel').onclick = () => uartDialog.close();
+    document.getElementById('uartForm').onsubmit = e => {
+        e.preventDefault(); if (port) return;
+        const val = id => document.getElementById(id).value;
+        uartOptions = {baudRate:Number(val('uartBaud')),dataBits:Number(val('uartData')),stopBits:Number(val('uartStop')),parity:val('uartParity'),flowControl:val('uartFlow')};
+        document.getElementById('uartSummary').textContent = `${uartOptions.baudRate} · ${uartOptions.dataBits}${uartOptions.parity[0].toUpperCase()}${uartOptions.stopBits} · ${uartOptions.flowControl}`;
+        uartDialog.close();
+    };
     let isMonitoring = false; 
     let buffer = new Uint8Array(0);
     let rxBuffer = []; 
@@ -898,7 +951,7 @@
         const led = document.getElementById('statusLed'), txt = document.getElementById('statusText'), now = Date.now();
         if (!isMonitoring) {
             led.className = "led"; txt.innerText = "STANDBY"; txt.style.color = "var(--text-muted)";
-        } else if (now - lastDataTime > 800) {
+        } else if (now - lastDataTime > Math.max(800, pollingMs + 800)) {
             led.className = "led led-offline"; txt.innerText = "OFFLINE"; txt.style.color = "#e74c3c";
         } else {
             led.className = "led led-online"; txt.innerText = "ONLINE"; txt.style.color = "#2ecc71";
@@ -918,7 +971,7 @@
         const faultVal = getUintValueLE(data, 8, 4);
         const smCode = getUintValueLE(data, 12, 2);
 
-        const cbcVal = (stateVal >>> 22) & 0x1FF;
+        const cbcVal = (stateVal >>> 23) & 0x1FF;
         document.getElementById('state-hex').innerText = '0x' + (stateVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
         document.getElementById('cbc-hex').innerText = '0x' + cbcVal.toString(16).toUpperCase().padStart(3, '0');
         document.getElementById('fault-hex').innerText = '0x' + (faultVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
@@ -1019,13 +1072,14 @@
         if (port) {
             isMonitoring = false;
             keepReading = false;
-            clearInterval(commandTimer);
+            stopPolling();
             clearInterval(healthTimer);
             if (reader) await reader.cancel(); 
             if (writer) writer.releaseLock();
             await port.close();
             
             port = null;
+            uartSettingsBtn.disabled = false;
             globalConnectStatus.innerText = "未連線";
             globalConnectStatus.style.color = "var(--danger-red)";
             globalConnectBtn.innerText = "連接序列埠 (COM)";
@@ -1049,7 +1103,8 @@
 
         try {
             port = await navigator.serial.requestPort(); 
-            await port.open({ baudRate: 115200 });
+            await port.open(uartOptions);
+            uartSettingsBtn.disabled = true;
             writer = port.writable.getWriter(); 
             keepReading = true;
 
@@ -1070,8 +1125,9 @@
 
             healthTimer = setInterval(checkHealth, 500);
             readLoop();
-            log("成功連接序列埠 (115200 bps)，進入 STANDBY 模式，可切換分頁進行數據校正與除錯。");
+            log(`成功連接序列埠 (${uartOptions.baudRate} bps)，進入 STANDBY 模式。`);
         } catch (e) { 
+            if (!port?.readable) { port = null; uartSettingsBtn.disabled = false; }
             alert("連線失敗: " + e); 
             log("連線失敗: " + e, 'err');
         }
@@ -1086,7 +1142,7 @@
         if (!port) return;
         isMonitoring = true;
         lastDataTime = Date.now();
-        commandTimer = setInterval(sendMonitorCommand, 20); 
+        startPolling(); 
         
         monitorStartBtn.disabled = true;
         monitorStopBtn.disabled = false;
@@ -1095,7 +1151,7 @@
 
     monitorStopBtn.onclick = () => {
         isMonitoring = false;
-        clearInterval(commandTimer);
+        stopPolling();
         
         monitorStartBtn.disabled = false;
         monitorStopBtn.disabled = true;
@@ -1125,7 +1181,7 @@
             const resumeMonitor = isMonitoring;
             if (isMonitoring) {
                 isMonitoring = false;
-                clearInterval(commandTimer);
+                stopPolling();
             }
 
             let settled = false;
@@ -1133,9 +1189,10 @@
             function cleanup() {
                 clearTimeout(timer);
                 window.removeEventListener('serial-rx', onRxEvent);
-                if (resumeMonitor) {
+                if (resumeMonitor && port && keepReading && !monitorStopBtn.disabled) {
+                    lastDataTime = Date.now();
                     isMonitoring = true;
-                    commandTimer = setInterval(sendMonitorCommand, 20);
+                    startPolling();
                 }
             }
 
@@ -1187,9 +1244,9 @@
 
 
     // --- Black Box：變長封包接收 ---
-    // 回傳格式：61 49 LEN STATUS [black box data ...] PEC
-    // LEN = STATUS + black box data bytes，不包含前面 61 49 LEN，也不包含最後 PEC。
-    function sendAndAwaitVariableLengthResponse(payload, header0 = 0x61, header1 = 0x49, timeoutMs = 2500) {
+    // 回傳格式：61 BB LEN STATUS [black box data ...] PEC
+    // LEN = STATUS + black box data bytes，不包含前面 61 BB LEN，也不包含最後 PEC。
+    function sendAndAwaitVariableLengthResponse(payload, header0 = 0x61, header1 = 0xBB, timeoutMs = 2500) {
         return new Promise(async (resolve, reject) => {
             if (!port || !writer) return reject(new Error("序列埠未開啟或未授權"));
 
@@ -1197,16 +1254,17 @@
             const resumeMonitor = isMonitoring;
             if (isMonitoring) {
                 isMonitoring = false;
-                clearInterval(commandTimer);
+                stopPolling();
             }
 
             let settled = false;
             function cleanup() {
                 clearTimeout(timer);
                 window.removeEventListener('serial-rx', onRxEvent);
-                if (resumeMonitor) {
+                if (resumeMonitor && port && keepReading && !monitorStopBtn.disabled) {
+                    lastDataTime = Date.now();
                     isMonitoring = true;
-                    commandTimer = setInterval(sendMonitorCommand, 20);
+                    startPolling();
                 }
             }
 
@@ -1685,24 +1743,25 @@
     function delayMs(ms) { return new Promise(r => setTimeout(r, ms)); }
 
     function validateBlackBoxReadPacket(rx) {
-        if (rx[0] !== 0x61 || rx[1] !== 0x49) throw new Error("回傳 Header 錯誤");
+        if (rx.length < 5) throw new Error("Black Box 回傳封包過短");
+        if (rx[0] !== 0x61 || rx[1] !== 0xBB) throw new Error("回傳 Header / Command 錯誤，預期 61 BB");
 
         const lenField = rx[2];
+        if (lenField < 1) throw new Error("LEN 必須包含 Status");
         const expectedTotalLen = 3 + lenField + 1;
         if (rx.length !== expectedTotalLen) {
             throw new Error(`長度錯誤：LEN=0x${lenField.toString(16).toUpperCase()}，實收 ${rx.length} bytes，預期 ${expectedTotalLen} bytes`);
         }
 
-        const status = rx[3];
-        if (status !== 0x00) {
-            throw new Error(`MCU 回傳狀態錯誤 [${status.toString(16).padStart(2, '0').toUpperCase()}]`);
-        }
-
         const computedPEC = calculatePEC(rx.slice(0, rx.length - 1));
         const receivedPEC = rx[rx.length - 1];
         if (computedPEC !== receivedPEC) {
-            throw new Error(`PEC 校驗錯誤：計算得 0x${computedPEC.toString(16).toUpperCase()}，接收到 0x${receivedPEC.toString(16).toUpperCase()}`);
+            throw new Error(`RX PEC 校驗錯誤：計算得 0x${computedPEC.toString(16).toUpperCase()}，接收到 0x${receivedPEC.toString(16).toUpperCase()}`);
         }
+
+        const status = rx[3];
+        if (status === 0x01) throw new Error("MCU 回報 TX PEC 錯誤 (Status 0x01)，RX PEC 正確");
+        if (status !== 0x00) throw new Error(`MCU 回傳狀態錯誤 0x${status.toString(16).padStart(2, '0').toUpperCase()}`);
 
         const dataLen = lenField - 1;
         if (dataLen % 4 !== 0) {
@@ -1775,7 +1834,8 @@
     async function readBlackBoxData() {
         const maxRetries = 25;
         const statusText = document.getElementById('blackBoxStatus');
-        const cmd = [0x61, 0x49, 0x01, 0x4F];
+        const cmd = [0x61, 0xBB, 0x01];
+        cmd.push(calculatePEC(cmd));
 
         readBlackBoxBtn.disabled = true;
         clearBlackBoxBtn.disabled = true;
@@ -1786,7 +1846,7 @@
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             try {
                 log(`[Black Box] 發送讀取命令... 第 ${attempt} / ${maxRetries} 次嘗試`);
-                const rx = await sendAndAwaitVariableLengthResponse(cmd, 0x61, 0x49, 3000);
+                const rx = await sendAndAwaitVariableLengthResponse(cmd, 0x61, 0xBB, 3000);
                 log(`接收 (RX): ${bytesToHexStr(rx)}`, 'rx');
 
                 const parsed = validateBlackBoxReadPacket(rx);
@@ -1795,7 +1855,7 @@
 
                 statusText.innerText = `Black Box 讀取成功，共 ${decoded.records.length} 筆資料、${decoded.errors.length} 個有效錯誤項目。`;
                 statusText.style.color = "var(--success-green)";
-                log(`🎉 Black Box 讀取成功，PEC 校驗符合。有效錯誤項目 ${decoded.errors.length} 個。`);
+                log(`🎉 Black Box 讀取成功，Command、Status、Length、PEC 校驗符合。有效錯誤項目 ${decoded.errors.length} 個。`);
                 success = true;
                 break;
             } catch (err) {
