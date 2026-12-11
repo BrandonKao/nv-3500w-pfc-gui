@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>PFC 綜合除錯與監控工作台 Pro v8.0</title>
+    <title>PFC 綜合除錯與監控工作台 Pro v8.1</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -353,8 +353,8 @@
                 </div>
 
                 <div class="flags-container">
-                    <div class="flag-box"><div class="flag-header" style="background:#0984e3"><span>STATE FLAGS</span><span id="state-hex">0x00000000</span></div><div id="state-grid" class="flag-grid"></div></div>
-                    <div class="flag-box"><div class="flag-header" style="background:#6c5ce7"><span>CBC TRIGGER FLAGS</span><span id="cbc-hex">0x000</span></div><div id="cbc-grid" class="flag-grid"></div></div>
+                    <div class="flag-box"><div class="flag-header" style="background:#0984e3"><span>SYSTEM STATE FLAGS</span><span id="sys-state-hex">0x00000000</span></div><div id="sys-state-grid" class="flag-grid"></div></div>
+                    <div class="flag-box"><div class="flag-header" style="background:#6c5ce7"><span>CONTROL STATE FLAGS</span><span id="ctrl-state-hex">0x00000000</span></div><div id="ctrl-state-grid" class="flag-grid"></div></div>
                     <div class="flag-box"><div class="flag-header" style="background:#d63031"><span>FAULT FLAGS</span><span id="fault-hex">0x00000000</span></div><div id="fault-grid" class="flag-grid"></div></div>
                 </div>
             </div>
@@ -745,25 +745,19 @@
 
 <script>
     // --- 基礎資料定義 ---
-    // bit 0~22：一般系統狀態，顯示於 STATE FLAGS
-    const STATE_FIELDS = [
+    // PFCSystemState_u，bit 0~12：系統狀態
+    const SYSTEM_STATE_FIELDS = [
         "il_bias_cali_done", "ps_on_off", "relay_ready_flag", "pfc_legacy_mode", "pfc_power_smooth_mode",
-        "burst_mode", "peak_load_mode", "dynamic_mode", "dcm_mode", "interleaving_mode", "phase_shedding_mode",
-        "ac_meter_ic_mode", "ac_input", "input_polarity", "ultra_high_input", "high_line_input", "surge_detect",
-        "input_loss", "input_recovery", "cbc_latched", "cbc_recovery", "en_fast_switch", "bus_ok_info"
+        "peak_load_mode", "dynamic_mode", "ac_meter_ic_mode", "ac_input", "input_polarity", "ultra_high_input",
+        "high_line_input", "bus_ok_info"
     ];
 
-    // bit 23~31：CBC/Analog Watchdog/Comparator/Software 觸發旗標，獨立顯示於 CBC TRIGGER FLAGS
-    const CBC_TRIGGER_FIELDS = [
-        { bit: 23, name: "cbc_awdt_ila_trig", desc: "ILA Analog Watchdog" },
-        { bit: 24, name: "cbc_awdt_ilb_trig", desc: "ILB Analog Watchdog" },
-        { bit: 25, name: "cbc_awdt_vacl_trig", desc: "VACL Analog Watchdog" },
-        { bit: 26, name: "cbc_awdt_vacn_trig", desc: "VACN Analog Watchdog" },
-        { bit: 27, name: "cbc_awdt_vbus_trig", desc: "VBUS Analog Watchdog" },
-        { bit: 28, name: "cbc_comp_ila_trig", desc: "ILA Comparator" },
-        { bit: 29, name: "cbc_comp_ilb_trig", desc: "ILB Comparator" },
-        { bit: 30, name: "cbc_comp_vbus_trig", desc: "VBUS Comparator" },
-        { bit: 31, name: "cbc_sw_vbus_trig", desc: "VBUS Software Off Trigger" }
+    // PFCControlState_u，bit 0~19：控制級狀態與 CBC 觸發狀態
+    const CONTROL_STATE_FIELDS = [
+        "burst_mode", "dcm_mode", "interleaving_mode", "phase_shedding_mode", "surge_detect", "surge_recovery",
+        "input_loss", "input_recovery", "cbc_latched", "cbc_recovery", "en_fast_switch", "cbc_awdt_ila_trig",
+        "cbc_awdt_ilb_trig", "cbc_awdt_vacl_trig", "cbc_awdt_vacn_trig", "cbc_awdt_vbus_trig", "cbc_comp_ila_trig",
+        "cbc_comp_ilb_trig", "cbc_comp_vbus_trig", "cbc_sw_vbus_trig"
     ];
     const FAULT_FIELDS = ["watch_dog_err", "nmi_err", "hard_fault_err", "mem_manage_err", "bus_fault_err", "usage_fault_err", "hw_err", "input_ovp", "input_uvp", "input_ocp", "ac_freq_err", "vbus_ovp", "vbus_fast_ovp", "vbus_uvp", "vbus_short", "il_a_cbc", "il_b_cbc", "pfc_otp", "llc_otp", "amb_otp", "ps_on_off"];
     const BLACKBOX_FAULT_FIELDS = [
@@ -919,9 +913,9 @@
     }
 
     // --- UI 框架動態生成 ---
-    const sGrid = document.getElementById('state-grid'), cbcGrid = document.getElementById('cbc-grid'), fGrid = document.getElementById('fault-grid');
-    STATE_FIELDS.forEach((n, i) => sGrid.innerHTML += `<div class="flag-item" id="state-${i}">${n}</div>`);
-    CBC_TRIGGER_FIELDS.forEach(item => cbcGrid.innerHTML += `<div class="flag-item" id="cbc-${item.bit}" title="${item.desc}">${item.name}</div>`);
+    const sysStateGrid = document.getElementById('sys-state-grid'), ctrlStateGrid = document.getElementById('ctrl-state-grid'), fGrid = document.getElementById('fault-grid');
+    SYSTEM_STATE_FIELDS.forEach((n, i) => sysStateGrid.innerHTML += `<div class="flag-item" id="sys-state-${i}">${n}</div>`);
+    CONTROL_STATE_FIELDS.forEach((n, i) => ctrlStateGrid.innerHTML += `<div class="flag-item" id="ctrl-state-${i}">${n}</div>`);
     FAULT_FIELDS.forEach((n, i) => fGrid.innerHTML += `<div class="flag-item" id="fault-${i}">${n}</div>`);
 
     const dacASelect = document.getElementById('dacA_select'), dacBSelect = document.getElementById('dacB_select'), paramTableBody = document.getElementById('paramTableBody');
@@ -960,29 +954,48 @@
 
     // --- 通訊數據解包解析 (Data parsing) ---
     function parseData(data) {
-        if (data[3] !== 0x00) return;
+        // 61 01 25 [Status] [PFCSys_State:4, LSB first] [PFCCtrl_State:4, LSB first]
+        // [PFCFaultStatusflag:4, LSB first] [其餘監控資料] [PEC]
+        if (data.length !== 41) {
+            log(`❌ 監控封包長度錯誤：實收 ${data.length} bytes，預期 41 bytes`, 'err');
+            return;
+        }
+        if (data[0] !== 0x61 || data[1] !== 0x01 || data[2] !== 0x25) {
+            log(`❌ 監控封包 Header / LEN 錯誤：${bytesToHexStr(data.slice(0, 3))}`, 'err');
+            return;
+        }
+        if (data[3] !== 0x00) {
+            log(`❌ 監控封包 MCU Status 錯誤：0x${data[3].toString(16).toUpperCase().padStart(2, '0')}`, 'err');
+            return;
+        }
+        const computedPEC = calculatePEC(data.slice(0, -1));
+        const receivedPEC = data[data.length - 1];
+        if (computedPEC !== receivedPEC) {
+            log(`❌ 監控封包 PEC 錯誤：計算 0x${computedPEC.toString(16).toUpperCase().padStart(2, '0')}，接收 0x${receivedPEC.toString(16).toUpperCase().padStart(2, '0')}`, 'err');
+            return;
+        }
         lastDataTime = Date.now();
         
         const now = new Date();
         const fullTimeStr = getFormattedFullTime(now);
         const shortTimeStr = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}`;
 
-        const stateVal = getUintValueLE(data, 4, 4);
-        const faultVal = getUintValueLE(data, 8, 4);
-        const smCode = getUintValueLE(data, 12, 2);
+        const sysStateVal = getUintValueLE(data, 4, 4);
+        const ctrlStateVal = getUintValueLE(data, 8, 4);
+        const faultVal = getUintValueLE(data, 12, 4);
+        const smCode = getUintValueLE(data, 16, 2);
 
-        const cbcVal = (stateVal >>> 23) & 0x1FF;
-        document.getElementById('state-hex').innerText = '0x' + (stateVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
-        document.getElementById('cbc-hex').innerText = '0x' + cbcVal.toString(16).toUpperCase().padStart(3, '0');
+        document.getElementById('sys-state-hex').innerText = '0x' + (sysStateVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
+        document.getElementById('ctrl-state-hex').innerText = '0x' + (ctrlStateVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
         document.getElementById('fault-hex').innerText = '0x' + (faultVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
 
         const vals = {
             sm: SM_MAP[smCode] || `Unknown`,
-            fw: `${getUintValueLE(data, 14, 2)}.${getUintValueLE(data, 16, 2)}`,
-            vac: (getUintValueLE(data, 18, 2)/100).toFixed(2), iac: (getUintValueLE(data, 20, 2)/100).toFixed(2),
-            freq: (getUintValueLE(data, 22, 2)/100).toFixed(2), pin: (getUintValueLE(data, 24, 2)/10).toFixed(2),
-            vbus: (getUintValueLE(data, 26, 2)/100).toFixed(2), pout: (getUintValueLE(data, 28, 2)/10).toFixed(2),
-            tpfc: (getInt16LE(data, 30)/100).toFixed(2), tllc: (getInt16LE(data, 32)/100).toFixed(2), tamb: (getInt16LE(data, 34)/100).toFixed(2)
+            fw: `${getUintValueLE(data, 18, 2)}.${getUintValueLE(data, 20, 2)}`,
+            vac: (getUintValueLE(data, 22, 2)/100).toFixed(2), iac: (getUintValueLE(data, 24, 2)/100).toFixed(2),
+            freq: (getUintValueLE(data, 26, 2)/100).toFixed(2), pin: (getUintValueLE(data, 28, 2)/10).toFixed(2),
+            vbus: (getUintValueLE(data, 30, 2)/100).toFixed(2), pout: (getUintValueLE(data, 32, 2)/10).toFixed(2),
+            tpfc: (getInt16LE(data, 34)/100).toFixed(2), tllc: (getInt16LE(data, 36)/100).toFixed(2), tamb: (getInt16LE(data, 38)/100).toFixed(2)
         };
 
         // 更新數據看板
@@ -993,13 +1006,13 @@
         document.getElementById('val-tpfc').innerText = vals.tpfc; document.getElementById('val-tllc').innerText = vals.tllc;
         document.getElementById('val-tamb').innerText = vals.tamb; document.getElementById('val-fw').innerText = vals.fw;
 
-        STATE_FIELDS.forEach((_, i) => {
-            const el = document.getElementById(`state-${i}`);
-            if ((stateVal >>> i) & 1) el.classList.add('active-state'); else el.classList.remove('active-state');
+        SYSTEM_STATE_FIELDS.forEach((_, i) => {
+            const el = document.getElementById(`sys-state-${i}`);
+            if ((sysStateVal >>> i) & 1) el.classList.add('active-state'); else el.classList.remove('active-state');
         });
-        CBC_TRIGGER_FIELDS.forEach(item => {
-            const el = document.getElementById(`cbc-${item.bit}`);
-            if ((stateVal >>> item.bit) & 1) el.classList.add('active-fault'); else el.classList.remove('active-fault');
+        CONTROL_STATE_FIELDS.forEach((_, i) => {
+            const el = document.getElementById(`ctrl-state-${i}`);
+            if ((ctrlStateVal >>> i) & 1) el.classList.add('active-state'); else el.classList.remove('active-state');
         });
         FAULT_FIELDS.forEach((_, i) => {
             const el = document.getElementById(`fault-${i}`);
@@ -1016,7 +1029,7 @@
             if (c.data.labels.length > winSize) { c.data.labels.shift(); c.data.datasets[0].data.shift(); }
             c.update('none');
         }
-        csvData.push([fullTimeStr, vals.sm, vals.vac, vals.iac, vals.freq, vals.pin, vals.vbus, vals.pout, vals.tpfc, vals.tllc, vals.tamb, "0x"+stateVal.toString(16), "0x"+faultVal.toString(16)]);
+        csvData.push([fullTimeStr, vals.sm, vals.vac, vals.iac, vals.freq, vals.pin, vals.vbus, vals.pout, vals.tpfc, vals.tllc, vals.tamb, "0x"+sysStateVal.toString(16), "0x"+ctrlStateVal.toString(16), "0x"+faultVal.toString(16)]);
     }
 
     // --- Web Serial 核心通訊接收 Loop ---
@@ -1034,10 +1047,10 @@
                         // 2. 給 數據監控 頁面用的 Streaming 包解析
                         let n = new Uint8Array(buffer.length + value.length); 
                         n.set(buffer); n.set(value, buffer.length); buffer = n;
-                        while (buffer.length >= 37) {
-                            if (buffer[0] === 0x61 && buffer[1] === 0x01 && buffer[2] === 0x21) { 
-                                if (isMonitoring) parseData(buffer.slice(0, 37)); 
-                                buffer = buffer.slice(37); 
+                        while (buffer.length >= 41) {
+                            if (buffer[0] === 0x61 && buffer[1] === 0x01 && buffer[2] === 0x25) { 
+                                if (isMonitoring) parseData(buffer.slice(0, 41)); 
+                                buffer = buffer.slice(41); 
                             } else { 
                                 buffer = buffer.slice(1); 
                             }
@@ -1053,7 +1066,7 @@
     // 定時發送數據監控命令
     async function sendMonitorCommand() { 
         if (port?.writable && writer && isMonitoring) { 
-            try { await writer.write(new Uint8Array([0x61, 0x01, 0x21, 0x5C])); } catch (e) {} 
+            try { await writer.write(new Uint8Array([0x61, 0x01, 0x25, 0x40])); } catch (e) {} 
         } 
     }
 
@@ -1161,7 +1174,7 @@
     // --- CSV 匯出邏輯 ---
     document.getElementById('exportBtn').onclick = () => {
         if (csvData.length === 0) { alert("無數據可匯出"); return; }
-        let c = "\uFEFFTime,SM,Vac,Iac,Freq,Pin,Vbus,Pout,Tpfc,Tllc,Tamb,State_Hex,Fault_Hex\n";
+        let c = "\uFEFFTime,SM,Vac,Iac,Freq,Pin,Vbus,Pout,Tpfc,Tllc,Tamb,PFCSys_State_Hex,PFCCtrl_State_Hex,Fault_Hex\n";
         csvData.forEach(r => c += r.join(",") + "\n");
         const blob = new Blob([c], {type:'text/csv;charset=utf-8'});
         const a = document.createElement("a");
