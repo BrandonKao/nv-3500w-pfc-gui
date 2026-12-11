@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>PFC 綜合除錯與監控工作台 Pro v8.1</title>
+    <title>PFC 綜合除錯與監控工作台 Pro v8.2</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -876,6 +876,8 @@
     }
     function getUintValueLE(bytes, offset, length) { let val = 0; for (let i = 0; i < length; i++) val += bytes[offset + i] * Math.pow(256, i); return val; }
     function getInt16LE(bytes, offset) { let val = bytes[offset] + (bytes[offset + 1] << 8); return (val & 0x8000) ? val - 0x10000 : val; }
+    // 固定寬度 ASCII 欄位依封包順序讀取（MSB first）。不可用 LE 數值方式解碼。
+    function getAsciiString(bytes, offset, length) { return String.fromCharCode(...Array.from(bytes.slice(offset, offset + length))); }
     function bytesToHexStr(arr) { return Array.from(arr).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' '); }
     
     // PEC CRC 查表計算
@@ -991,7 +993,8 @@
 
         const vals = {
             sm: SM_MAP[smCode] || `Unknown`,
-            fw: `${getUintValueLE(data, 18, 2)}.${getUintValueLE(data, 20, 2)}`,
+            // [18]~[19] = FW_Ver_Major ASCII、[20]~[21] = FW_Ver_Minor ASCII，皆為 MSB first。
+            fw: `${getAsciiString(data, 18, 2)}.${getAsciiString(data, 20, 2)}`,
             vac: (getUintValueLE(data, 22, 2)/100).toFixed(2), iac: (getUintValueLE(data, 24, 2)/100).toFixed(2),
             freq: (getUintValueLE(data, 26, 2)/100).toFixed(2), pin: (getUintValueLE(data, 28, 2)/10).toFixed(2),
             vbus: (getUintValueLE(data, 30, 2)/100).toFixed(2), pout: (getUintValueLE(data, 32, 2)/10).toFixed(2),
